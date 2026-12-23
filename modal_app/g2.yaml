@@ -1,0 +1,18 @@
+# Modal GRPO g2: docs + 30% general non-SOB HotpotQA schema tasks (robustness on unseen schemas), 2xH100, 65-min cap
+grpo:
+  mix: {stmt_v2: 0.14, stmt_v3: 0.21, inv_v2: 0.07, inv_v3: 0.1, email_v3: 0.1, call_v3: 0.08, teacher_v2: 0.15, teacher_v2b: 0.15}
+  n_prompts: 1800
+  max_prompt_tokens: 4000
+  num_generations: 8
+  batch: 64
+  micro_batch: 8
+  max_completion: 1024
+  temperature: 0.9
+  lr: 0.00001
+  lora_r: 32
+  loss_type: dr_grpo
+  beta: 0.0
+  steps: 1000
+  max_min: 60
+  seed: 902
+  vllm_server: true

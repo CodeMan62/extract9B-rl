@@ -1,0 +1,49 @@
+# READ-ONLY base. run.py overlays experiment.yaml `train:` keys on top of this.
+base_model: /home/riftuser/models/Qwen3.5-4B
+plugins:
+  - axolotl.integrations.cut_cross_entropy.CutCrossEntropyPlugin
+strict: false
+datasets:
+  - path: __DATA__
+    ds_type: json
+    type: input_output
+train_on_inputs: false
+val_set_size: 0.0
+output_dir: __OUT__
+dataset_prepared_path: __PREP__
+sequence_len: 8192
+sample_packing: false
+pad_to_sequence_len: false
+adapter: lora
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+  - linear_attn.in_proj_qkv
+  - linear_attn.in_proj_z
+  - linear_attn.out_proj
+gradient_accumulation_steps: 4
+micro_batch_size: 2
+num_epochs: 1
+optimizer: adamw_torch_fused
+lr_scheduler: cosine
+learning_rate: 0.0002
+warmup_ratio: 0.05
+weight_decay: 0.0
+bf16: true
+tf32: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+attn_implementation: sdpa
+sdpa_varlen: true
+logging_steps: 5
+save_strategy: "no"
+seed: 42
