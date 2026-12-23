@@ -1,0 +1,13 @@
+# exp302 recipe (3200 even) + 800 AMI-style meetings with array outputs (long contexts up to ~21K tokens)
+data:
+  seed: 306
+  total_examples: 4000
+  mix: {email_v1: 1.0, inv_v1: 1.0, stmt_v1: 1.0, call_v1: 1.0, meeting_v1: 1.0}
+  max_tokens: 21500
+train:
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 95

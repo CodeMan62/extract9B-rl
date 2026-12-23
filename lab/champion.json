@@ -1,0 +1,11 @@
+{
+  "id": 3,
+  "score": 0.8693,
+  "config": "/home/riftuser/ig/lab/champion.yaml",
+  "prev": 0,
+  "t": "10:35:47",
+  "confirm_score": 0.8617,
+  "model": "/home/riftuser/ig/runs/exp101_confirm/out/merged",
+  "practice": 0.7555093387179538,
+  "exp": "exp101"
+}

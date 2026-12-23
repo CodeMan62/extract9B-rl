@@ -1,0 +1,13 @@
+# DPO round 1 on top of exp323 SFT: on-policy pairs (gold chosen vs worst of 4 samples), LoRA, beta 0.1
+dpo:
+  data: data/dpo/d1_short.jsonl
+  base_model: runs/exp323_ch/out/merged
+  beta: 0.1
+train:
+  sequence_len: 6144
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.00002
+  num_epochs: 1
+  warmup_ratio: 0.1
+max_train_min: 30

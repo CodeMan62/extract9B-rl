@@ -1,0 +1,6 @@
+# 9B continuation from exp391 adapter (Modal 8xH100, 200 steps x 16): fresh sample, computed-figure-heavy docs (stmt/inv/email up), meetings 15%, teacher 8%
+data:
+  seed: 392
+  total_examples: 3400
+  mix: {email_v2: 0.35, email_v3: 0.45, inv_v2: 0.4, inv_v3: 0.5, stmt_v2: 0.45, stmt_v3: 0.6, call_v2: 0.2, call_v3: 0.25, meeting_v2: 0.25, meeting_v3: 0.3, teacher_v2: 0.15, teacher_v2b: 0.15}
+  max_tokens: 21500

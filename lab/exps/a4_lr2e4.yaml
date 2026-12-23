@@ -1,0 +1,12 @@
+autopilot: {sig: "train.lr:up2e-4@exp101", hyp: "exp101 recipe (same 548 rows) at lr 2e-4 (brackets lr; only matters if a2 loses)"}
+data:
+  seed: 0
+  total_examples: 1500
+  mix: {teacher_v2: 1.0, teacher_v2b: 1.0}
+  max_tokens: 8000
+train:
+  learning_rate: 0.0002
+  num_epochs: 1
+max_train_min: 30
+eval:
+  quick_n: 400

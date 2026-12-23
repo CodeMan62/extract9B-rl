@@ -1,0 +1,13 @@
+# 30-min budget on 3 GPUs (DDP): 2400 rows, docs + 20% meetings (scale + multi-GPU test)
+data:
+  seed: 331
+  total_examples: 2400
+  mix: {email_v2: 1.0, inv_v2: 1.0, stmt_v2: 1.0, call_v2: 1.0, meeting_v2: 1.0}
+  max_tokens: 21500
+train:
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 30

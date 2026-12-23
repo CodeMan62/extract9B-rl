@@ -1,0 +1,13 @@
+# FINAL SFT candidate: 3 GPUs (DDP), 7200 rows from v1+v2 pools, docs even + 20% meetings, lr 1e-4 (exp331 recipe x3 data)
+data:
+  seed: 361
+  total_examples: 7200
+  mix: {email_v1: 0.5, email_v2: 0.5, inv_v1: 0.5, inv_v2: 0.5, stmt_v1: 0.5, stmt_v2: 0.5, call_v1: 0.5, call_v2: 0.5, meeting_v1: 0.5, meeting_v2: 0.5}
+  max_tokens: 21500
+train:
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 115

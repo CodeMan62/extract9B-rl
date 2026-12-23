@@ -1,0 +1,2 @@
+# Eval-only: soup2 (361+362, challenge docs) averaged 50/50 with exp101 (general HotpotQA schema-following, best public SOB)
+eval_model: runs/soup_s2_101/out/merged

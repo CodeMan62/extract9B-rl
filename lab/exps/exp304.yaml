@@ -1,0 +1,13 @@
+# Challenge track: base Qwen3.5-4B + LoRA on programmatic challenge-style docs (emails/invoices/statements/calls), exact labels
+data:
+  seed: 304
+  total_examples: 2400
+  mix: {email_v1: 1.0, inv_v1: 1.0, stmt_v1: 3.0, call_v1: 1.0}
+  max_tokens: 12000
+train:
+  sequence_len: 12288
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 55

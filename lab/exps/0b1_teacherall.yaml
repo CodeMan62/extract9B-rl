@@ -1,0 +1,13 @@
+autopilot: {sig: "pool.teacher_v2+v2b+v3:scale_all", hyp: "exp201 recipe (lr1e-4 1ep) on ALL SOB-style teacher rows (teacher_v2 ~1.1k + v2b 525 + v3 growing, ~2-3k): exp201 1070 rows beat exp101 548 rows by +0.016 -> more data helps"}
+# Agent B: exp201 recipe, all rows of teacher_v2, teacher_v2b, teacher_v3 (total_examples large => each pool fully used).
+data:
+  seed: 301
+  total_examples: 4500
+  mix: {teacher_v2: 1.0, teacher_v2b: 1.0, teacher_v3: 1.0}
+  max_tokens: 8000
+train:
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 50
+eval:
+  quick_n: 400

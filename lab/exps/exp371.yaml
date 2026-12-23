@@ -1,0 +1,14 @@
+# 30-min: continue SFT from soup2 (361+362 average) at low LR, focused on the image gap (statements/invoices, v3 layouts) + replay
+data:
+  seed: 371
+  total_examples: 800
+  mix: {stmt_v3: 0.35, stmt_v2: 0.15, inv_v3: 0.15, inv_v2: 0.05, email_v3: 0.1, call_v3: 0.08, meeting_v3: 0.12}
+  max_tokens: 21500
+train:
+  base_model: /home/riftuser/ig/runs/soup_361_362/out/merged
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.00003
+  num_epochs: 1
+max_train_min: 30

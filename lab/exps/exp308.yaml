@@ -1,0 +1,13 @@
+# meeting share test: 3200 even docs (v2 pools) + 1600 meetings (33%) vs exp306 (20%)
+data:
+  seed: 308
+  total_examples: 4800
+  mix: {email_v2: 1.0, inv_v2: 1.0, stmt_v2: 1.0, call_v2: 1.0, meeting_v2: 2.0}
+  max_tokens: 21500
+train:
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 130

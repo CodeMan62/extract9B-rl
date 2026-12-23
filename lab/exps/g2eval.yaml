@@ -1,0 +1,2 @@
+# Eval-only: GRPO g2 (Modal 2xH100) adapter merged onto soup4
+eval_model: runs/g2_grpo/merged

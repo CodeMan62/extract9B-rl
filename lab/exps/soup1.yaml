@@ -1,0 +1,2 @@
+# Eval-only: uniform weight average of exp331 + exp361 merged models
+eval_model: runs/soup_331_361/out/merged

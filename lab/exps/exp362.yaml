@@ -1,0 +1,13 @@
+# FINAL SFT candidate 2: 3 GPUs, 9000 rows from v1+v2+v3 pools (v3 = new layouts/styles), docs even + 20% meetings
+data:
+  seed: 362
+  total_examples: 9000
+  mix: {email_v1: 0.3, email_v2: 0.3, email_v3: 0.4, inv_v1: 0.3, inv_v2: 0.3, inv_v3: 0.4, stmt_v1: 0.3, stmt_v2: 0.3, stmt_v3: 0.4, call_v1: 0.3, call_v2: 0.3, call_v3: 0.4, meeting_v1: 0.3, meeting_v2: 0.3, meeting_v3: 0.4}
+  max_tokens: 21500
+train:
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 140

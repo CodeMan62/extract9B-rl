@@ -1,0 +1,20 @@
+# GRPO w/ vLLM-server rollouts (trainer GPU a, server GPU b) on exp331, stmt+inv focus
+grpo:
+  base_model: runs/exp331_ch/out/merged
+  mix: {stmt_v1: 2.0, inv_v1: 1.0}
+  n_prompts: 600
+  max_prompt_tokens: 3000
+  num_generations: 8
+  batch: 16
+  micro_batch: 4
+  max_completion: 768
+  temperature: 0.9
+  lr: 0.00003
+  lora_r: 32
+  loss_type: dr_grpo
+  beta: 0.0
+  steps: 400
+  max_min: 22
+  seed: 353
+  vllm_server: true
+max_train_min: 32

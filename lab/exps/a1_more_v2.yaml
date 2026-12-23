@@ -1,0 +1,12 @@
+autopilot: {sig: "data.total:up1600@teacher_v2", hyp: "exp101 recipe with more teacher_v2+v2b rows as pools grow (up to 800 each, was 279+269)"}
+data:
+  seed: 0
+  total_examples: 1600
+  mix: {teacher_v2: 1.0, teacher_v2b: 1.0}
+  max_tokens: 8000
+train:
+  learning_rate: 0.0001
+  num_epochs: 1
+max_train_min: 40
+eval:
+  quick_n: 400

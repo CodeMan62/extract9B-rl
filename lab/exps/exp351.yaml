@@ -1,0 +1,18 @@
+# GRPO round 1 on top of exp323 SFT: reward = field-level exact match vs programmatic labels; Dr.GRPO loss, no KL
+grpo:
+  base_model: runs/exp323_ch/out/merged
+  mix: {inv_v1: 1.0, stmt_v1: 1.5, email_v1: 1.0, call_v1: 1.0}
+  n_prompts: 600
+  max_prompt_tokens: 4096
+  num_generations: 8
+  batch: 16
+  max_completion: 768
+  temperature: 0.9
+  lr: 0.00002
+  lora_r: 32
+  loss_type: dr_grpo
+  beta: 0.0
+  steps: 200
+  max_min: 22
+  seed: 351
+max_train_min: 32

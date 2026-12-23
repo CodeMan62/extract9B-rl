@@ -1,0 +1,12 @@
+# FINAL 9B: Qwen3.5-9B LoRA SFT on Modal 8xH100, 10k rows exp362 recipe (v1+v2+v3, 20% meetings) + 10% general teacher HotpotQA (robustness)
+data:
+  seed: 391
+  total_examples: 10000
+  mix: {email_v1: 0.27, email_v2: 0.27, email_v3: 0.36, inv_v1: 0.27, inv_v2: 0.27, inv_v3: 0.36, stmt_v1: 0.27, stmt_v2: 0.27, stmt_v3: 0.36, call_v1: 0.27, call_v2: 0.27, call_v3: 0.36, meeting_v1: 0.27, meeting_v2: 0.27, meeting_v3: 0.36, teacher_v2: 0.25, teacher_v2b: 0.25}
+  max_tokens: 21500
+train:
+  sequence_len: 22528
+  micro_batch_size: 1
+  gradient_accumulation_steps: 2
+  learning_rate: 0.0001
+  num_epochs: 1

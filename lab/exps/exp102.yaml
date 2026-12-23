@@ -1,0 +1,12 @@
+# Agent A: exp101 recipe (teacher_v2+v2b 548) with lr 5e-5 (less surface drift, keep null fix).
+data:
+  seed: 0
+  total_examples: 1500
+  mix: {teacher_v2: 1.0, teacher_v2b: 1.0}
+  max_tokens: 8000
+train:
+  learning_rate: 0.00005
+  num_epochs: 1
+max_train_min: 30
+eval:
+  quick_n: 400
