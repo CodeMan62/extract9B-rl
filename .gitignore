@@ -1,0 +1,23 @@
+# environments and caches
+.venv*/
+__pycache__/
+*.pyc
+.env
+
+# data, model outputs and downloads (large, regenerable)
+data/
+runs/
+modal_stage/
+box_backup/
+third_party/
+logs/
+
+# local working state and notes
+_local/
+checkpoint.md
+lab/queue/
+lab/.lock
+
+# blog and planning pages (the post lives in the blog repo)
+release/blog/
+release/plan/
