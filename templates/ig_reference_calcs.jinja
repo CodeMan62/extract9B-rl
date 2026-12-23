@@ -1,0 +1,458 @@
+{#- ===== reference calculations (pure Jinja, no model involvement) =====
+   Parses bank statements / GST invoices in the user's context and appends figures
+   computed from the parsed rows, labelled with "verify against the document". -#}
+{%- macro ig_money(t) -%}
+{%- set t = t.strip('|:;()*[]').replace('₹', '').replace('Rs.', '').replace('¹', '1').replace('²', '2').replace('³', '3').replace('⁰', '0').replace('⁴', '4').replace('⁵', '5').replace('⁶', '6').replace('⁷', '7').replace('⁸', '8').replace('⁹', '9') -%}
+{%- if t|length >= 4 and t[0].isdigit() and t[-3] in '.,·' and t[-2:].isdigit() -%}
+{%- set d = t.replace(',', '').replace('.', '').replace('·', '') -%}
+{%- if d.isdigit() and d.isascii() and d|length <= 13 -%}{{ d|int }}{%- endif -%}
+{%- elif t|length >= 6 and t[0].isdigit() and t[-3] == '-' and t[-2:].isdigit() and (',' in t[:-3] or '.' in t[:-3] or t[:-3].isdigit()) and t[:-3].replace(',', '').replace('.', '')|length >= 3 -%}
+{%- set d = t.replace(',', '').replace('.', '').replace('-', '') -%}
+{%- if d.isdigit() and d.isascii() and d|length <= 13 -%}{{ d|int }}{%- endif -%}
+{%- elif t|length >= 3 and t[0].isdigit() and t[-2] in '.·' and t[-1].isdigit() and t[-3].isdigit() -%}
+{%- set d = t.replace(',', '').replace('.', '').replace('·', '') -%}
+{%- if d.isdigit() and d.isascii() and d|length <= 12 -%}{{ (d|int) * 10 }}{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+{%- macro ig_num(t) -%}
+{%- set t = t.strip('|:;()*[]').replace(',', '') -%}
+{%- if t|length >= 1 and t|length <= 12 and t.replace('.', '', 1).isdigit() -%}{{ t }}{%- endif -%}
+{%- endmacro -%}
+{%- macro ig_date(w, i) -%}
+{%- set M = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12} -%}
+{%- if i + 2 < w|length and w[i].isdigit() and w[i]|length <= 2 and w[i + 1][:3].lower() in M and w[i + 2][:4].isdigit() and w[i + 2]|length >= 4 -%}
+{{- w[i + 2][:4] }}-{{ '%02d'|format(M[w[i + 1][:3].lower()]) }}-{{ '%02d'|format(w[i]|int) }}|3
+{%- elif i < w|length and w[i]|length == 10 and w[i][2] in '/-.' and w[i][5] in '/-.' and w[i][:2].isdigit() and w[i][3:5].isdigit() and w[i][6:].isdigit() -%}
+{{- w[i][6:] }}-{{ w[i][3:5] }}-{{ w[i][:2] }}|1
+{%- elif i < w|length and w[i]|length == 10 and w[i][4] == '-' and w[i][7] == '-' and w[i][:4].isdigit() and w[i][5:7].isdigit() and w[i][8:].isdigit() -%}
+{{- w[i] }}|1
+{%- endif -%}
+{%- endmacro -%}
+{%- macro ig_rs(p) -%}
+{%- set a = p|abs -%}
+{{- '-' if p < 0 else '' }}{{ a // 100 }}{% if a % 100 %}.{{ ('%02d'|format(a % 100)).rstrip('0') }}{% endif %}
+{%- endmacro -%}
+{%- macro ig_thrs(sch, phrase, dflt) -%}
+{%- set ns = namespace(out=[]) -%}
+{%- for part in sch.split(phrase)[1:] -%}
+{%- set tok = (part.split() or [''])[0] -%}
+{%- set dn = namespace(s='') -%}
+{%- for ch in tok -%}{%- if ch.isdigit() -%}{%- set dn.s = dn.s + ch -%}{%- elif ch in ',.' or ch.isalpha() or ch == '\\' -%}{%- else -%}{%- endif -%}{%- endfor -%}
+{%- if tok[:1].isdigit() and dn.s and (dn.s|int) not in ns.out -%}{%- set ns.out = ns.out + [dn.s|int] -%}{%- endif -%}
+{%- endfor -%}
+{{- (ns.out or dflt)|join(',') -}}
+{%- endmacro -%}
+
+{%- macro ig_statement(doc, sch) -%}
+{%- set S = namespace(tx=[], d='', n='', m=[], open=-1, ps='', pe='', stop=false) -%}
+{%- set STOPW = ['Total', 'TOTAL', 'Closing', 'CLOSING', 'Opening', 'OPENING', 'STATEMENT', 'Statement', 'Page', '**', 'Generated', 'Balance', 'Txn', 'Grand', 'Summary', 'SUMMARY'] -%}
+{#- period -#}
+{%- for key in ['from ', 'From : ', 'From ', 'FROM ', 'Period : ', 'Period: ', 'period '] -%}
+{%- if not S.ps and key in doc -%}
+{%- set w = doc.split(key, 1)[1].replace(':', ' ').replace('|', ' ').split()[:12] -%}
+{%- set a = ig_date(w, 0) -%}
+{%- if a -%}
+{%- set j = a.split('|')[1]|int -%}
+{%- set S.ps = a.split('|')[0] -%}
+{%- for jj in [j + 1, j] -%}{%- set b = ig_date(w, jj) -%}{%- if b and not S.pe -%}{%- set S.pe = b.split('|')[0] -%}{%- endif -%}{%- endfor -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set LN = doc.split('\n') -%}
+{%- set MO = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] -%}
+{%- set P = namespace(year=S.ps[:4], last='') -%}
+{%- for line in LN -%}
+{%- set w = line.replace('|', ' ').split() -%}
+{%- if w -%}
+{%- set k = namespace(v=0, start=false, d='', d2='') -%}
+{%- set dt0 = ig_date(w, 0) -%}
+{%- if dt0 -%}
+{%- set k.v = dt0.split('|')[1]|int -%}{%- set k.d = dt0.split('|')[0] -%}
+{%- set dt2 = ig_date(w, k.v) -%}
+{%- if dt2 -%}{%- set k.v = k.v + dt2.split('|')[1]|int -%}{%- set k.d2 = dt2.split('|')[0] -%}{%- endif -%}
+{%- set nw = (LN[loop.index0 + 1].replace('|', ' ').split() if loop.index0 + 1 < LN|length else []) -%}
+{%- set nxt_narr = nw and not ig_money(nw[0]) and not ig_date(nw, 0) and not nw[0].isdigit() and nw[0][:1].isalpha() -%}
+{%- if (k.v < w|length and not ig_money(w[k.v])) or (k.v == w|length and (dt2 or nxt_narr)) -%}{%- set k.start = true -%}{%- endif -%}
+{%- set P.year = k.d[:4] -%}
+{%- elif P.year and w|length >= 2 and w[0].isdigit() and w[0]|length <= 2 and w[1]|length <= 4 and w[1][:3].lower() in MO and not (w|length >= 3 and w[2]|length == 4 and w[2][:2] == '20' and w[2].isdigit()) -%}
+{%- set k.d = P.year ~ '-' ~ '%02d'|format(MO.index(w[1][:3].lower()) + 1) ~ '-' ~ '%02d'|format(w[0]|int) -%}
+{%- set k.v = 2 -%}
+{%- if w|length >= 4 and w[2].isdigit() and w[2]|length <= 2 and w[3]|length <= 4 and w[3][:3].lower() in MO -%}
+{%- set k.v = 4 -%}
+{%- set k.d2 = P.year ~ '-' ~ '%02d'|format(MO.index(w[3][:3].lower()) + 1) ~ '-' ~ '%02d'|format(w[2]|int) -%}
+{%- endif -%}
+{%- if k.v == w|length or not ig_money(w[k.v]) -%}{%- set k.start = true -%}{%- endif -%}
+{%- elif P.year and w[0]|length in [5, 6] and w[0][2] in '-/.' and w[0][:2].isdigit() and w[0][3:5].isdigit() and (w[0]|length == 5 or w[0][5] in '-/.') and (w[0][3:5]|int) >= 1 and (w[0][3:5]|int) <= 12 -%}
+{%- set k.d = P.year ~ '-' ~ w[0][3:5] ~ '-' ~ w[0][:2] -%}
+{%- set k.v = 1 -%}
+{%- if w|length >= 2 and w[1]|length in [5, 6] and w[1][2] in '-/.' and w[1][:2].isdigit() and w[1][3:5].isdigit() -%}
+{%- set k.v = 2 -%}{%- set k.d2 = P.year ~ '-' ~ w[1][3:5] ~ '-' ~ w[1][:2] -%}
+{%- endif -%}
+{%- if k.v == 2 and (w[0][:2]|int) <= 31 and (k.v == w|length or not ig_money(w[k.v])) -%}{%- set k.start = true -%}{%- endif -%}
+{%- endif -%}
+{%- if k.start -%}
+{%- if k.d2 and k.d2 != k.d and k.d < P.last -%}{%- set k.d = k.d2 -%}{%- endif -%}
+{%- set P.last = k.d -%}
+{%- if S.d -%}{%- set S.tx = S.tx + [{'d': S.d, 'n': S.n, 'm': S.m}] -%}{%- endif -%}
+{%- set S.d = k.d -%}
+{%- set S.n = w[k.v:]|join(' ') -%}
+{%- set S.m = [] -%}
+{%- for t in w[k.v:] -%}{%- set v = ig_money(t) -%}{%- if v -%}{%- set S.m = S.m + [v|int] -%}{%- endif -%}{%- endfor -%}
+{%- elif S.d and w[0] in STOPW -%}
+{%- set S.tx = S.tx + [{'d': S.d, 'n': S.n, 'm': S.m}] -%}
+{%- set S.d = '' -%}
+{%- elif S.d -%}
+{%- set r = namespace(w=w) -%}
+{%- for _ in [1, 2] -%}{%- if r.w and r.w[0]|length == 4 and r.w[0][:2] == '20' and r.w[0].isdigit() -%}{%- set P.year = r.w[0] -%}{%- set r.w = r.w[1:] -%}{%- endif -%}{%- endfor -%}
+{%- if r.w and not S.n and not ig_money(r.w[0]) and not r.w[0].isdigit() -%}{%- set S.n = r.w|join(' ') -%}{%- endif -%}
+{%- for t in r.w -%}{%- set v = ig_money(t) -%}{%- if v -%}{%- set S.m = S.m + [v|int] -%}{%- endif -%}{%- endfor -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if S.d -%}{%- set S.tx = S.tx + [{'d': S.d, 'n': S.n, 'm': S.m}] -%}{%- endif -%}
+{#- opening balance -#}
+{%- for key in ['Opening Balance', 'OPENING BALANCE', 'Opening Bal', 'Balance as on', 'Balance B/F', 'Brought Forward'] -%}
+{%- if S.open < 0 and key in doc -%}
+{%- for t in doc.split(key, 1)[1].split()[:40] -%}
+{%- if S.open < 0 -%}{%- set v = ig_money(t) -%}{%- if v -%}{%- set S.open = v|int -%}{%- endif -%}{%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set T = S.tx|selectattr('m')|list -%}
+{%- if T|length >= 3 -%}
+{%- set f = T[0] -%}
+{%- if S.open >= 0 and f.m|length >= 2 and ((f.m[-1] - S.open)|abs - f.m[-2])|abs > 1 -%}{%- set S.open = -1 -%}{%- endif -%}
+{%- if S.open < 0 and f.m|length >= 2 -%}
+{%- set credit_kw = ['CR', 'SALARY', 'INT.PD', 'REFUND', 'DEPOSIT', 'NEFT CR', 'BY '] -%}
+{%- set S.open = f.m[-1] + f.m[-2] -%}
+{%- for kw in credit_kw -%}{%- if kw in f.n.upper()[:20] -%}{%- set S.open = f.m[-1] - f.m[-2] -%}{%- endif -%}{%- endfor -%}
+{%- endif -%}
+{%- set m1 = (S.ps or T[0].d)[:7] -%}
+{%- set y1 = m1[:4]|int -%}{%- set mo1 = m1[5:7]|int -%}
+{%- set m2 = ('%04d-%02d'|format(y1 + 1, 1)) if mo1 == 12 else ('%04d-%02d'|format(y1, mo1 + 1)) -%}
+{%- set ml = (S.pe or T[-1].d)[:7] -%}
+{%- set dthr = ig_thrs(sch, 'debits of ', [5000]).split(',')|map('int')|list -%}
+{%- set tthr = ig_thrs(sch, 'credit) of ', [10000]).split(',')|map('int')|list -%}
+{%- set A = namespace(prev=S.open, nd=0, nc=0, td=0, tc=0, upi=0, nupi=0, atm=0, natm=0, sms=0, f1=0, c2=0, fl=0, intr=0, neft=0, chq=0,
+    low=-1, lowd='', lowtie=false, high=-1, bd=0, bdd='', bdtie=false, bc=0, bcd='', bctie=false, cntd={}, cntt={}, bad=0) -%}
+{%- set CD = namespace(d={}, t={}) -%}
+{%- for x in dthr -%}{%- set CD.d = dict(CD.d, **{('k' ~ x): 0}) -%}{%- endfor -%}
+{%- for x in tthr -%}{%- set CD.t = dict(CD.t, **{('k' ~ x): 0}) -%}{%- endfor -%}
+{%- set B = namespace(prev=S.open, fl=[], bad=0, pend=0, pendd='', pendn='') -%}
+{%- set T = S.tx|selectattr('m')|list -%}
+{%- for t in T -%}
+{%- set i = loop.index0 -%}
+{%- if t.m|length == 1 -%}
+{%- set B.pend = t.m[0] -%}{%- set B.pendd = t.d -%}{%- set B.pendn = t.n -%}
+{%- else -%}
+{%- if B.pend > 0 -%}
+{%- set chk = namespace(direct=false, has=false, alt=0) -%}
+{%- for bi in range(t.m|length) -%}{%- for ai in range(t.m|length) -%}
+{%- if ai != bi and ((t.m[bi] - B.prev)|abs - t.m[ai])|abs <= 1 -%}{%- set chk.direct = true -%}{%- endif -%}
+{%- endfor -%}{%- endfor -%}
+{%- if not chk.direct -%}
+{%- for cp in [B.pend, B.prev - B.pend, B.prev + B.pend] -%}
+{%- for bi in range(t.m|length) -%}{%- for ai in range(t.m|length) -%}
+{%- if not chk.has and ai != bi and ((t.m[bi] - cp)|abs - t.m[ai])|abs <= 1 -%}{%- set chk.has = true -%}{%- set chk.alt = cp -%}{%- endif -%}
+{%- endfor -%}{%- endfor -%}
+{%- endfor -%}
+{%- if chk.has -%}
+{%- set B.fl = B.fl + [{'d': B.pendd, 'n': B.pendn, 'b': chk.alt}] -%}
+{%- set B.prev = chk.alt -%}
+{%- endif -%}
+{%- endif -%}
+{%- set B.pend = 0 -%}
+{%- endif -%}
+{%- set nx = T[i + 1].m if i + 1 < T|length else [] -%}
+{%- set R = namespace(rem=t.m, first=true, done=false) -%}
+{%- for rep in range(4) -%}
+{%- if not R.done and R.rem|length >= 2 -%}
+{%- set pr = namespace(ai=-1, bi=-1, a=-1, sc=9) -%}
+{%- for bi in range(R.rem|length) -%}{%- for ai in range(R.rem|length) -%}
+{%- if ai != bi and R.rem[ai] > 0 and ((R.rem[bi] - B.prev)|abs - R.rem[ai])|abs <= 1 -%}
+{%- set la = namespace(ok=false) -%}
+{%- if R.rem|length == 2 -%}
+{%- for yi in range(nx|length) -%}{%- for xi in range(nx|length) -%}
+{%- if not la.ok and xi != yi and ((nx[yi] - R.rem[bi])|abs - nx[xi])|abs <= 1 -%}{%- set la.ok = true -%}{%- endif -%}
+{%- endfor -%}{%- endfor -%}
+{%- endif -%}
+{%- set sc = 0 if la.ok else 1 -%}
+{%- if pr.ai < 0 or sc < pr.sc or (sc == pr.sc and R.rem[ai] < pr.a) -%}{%- set pr.ai = ai -%}{%- set pr.bi = bi -%}{%- set pr.a = R.rem[ai] -%}{%- set pr.sc = sc -%}{%- endif -%}
+{%- endif -%}
+{%- endfor -%}{%- endfor -%}
+{%- if pr.ai >= 0 -%}
+{%- set B.fl = B.fl + [{'d': t.d, 'n': (t.n if R.first else ''), 'b': R.rem[pr.bi]}] -%}
+{%- set B.prev = R.rem[pr.bi] -%}
+{%- set lo = [pr.ai, pr.bi]|min -%}{%- set hi = [pr.ai, pr.bi]|max -%}
+{%- set R.rem = R.rem[:lo] + R.rem[lo + 1:hi] + R.rem[hi + 1:] -%}
+{%- set R.first = false -%}
+{%- elif R.first -%}
+{%- set amt = R.rem[-2] -%}{%- set bal = namespace(v=R.rem[-1]) -%}
+{%- set B.bad = B.bad + 1 -%}
+{%- if i + 1 < T|length and T[i + 1].m|length >= 2 -%}
+{%- set nb = T[i + 1].m[-1] -%}{%- set na = T[i + 1].m[-2] -%}
+{%- for cand in [B.prev - amt, B.prev + amt] -%}
+{%- if ((nb - cand)|abs - na)|abs <= 1 -%}{%- set bal.v = cand -%}{%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+{%- set B.fl = B.fl + [{'d': t.d, 'n': t.n, 'b': bal.v}] -%}
+{%- set B.prev = bal.v -%}
+{%- set R.done = true -%}
+{%- else -%}{%- set R.done = true -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set A.bad = B.bad -%}
+{%- for t in B.fl -%}
+{%- set bal = namespace(v=t.b) -%}
+{%- set dlt = bal.v - A.prev -%}
+{%- set a = dlt|abs -%}
+{%- set nar = t.n.upper() -%}
+{%- set mon = t.d[:7] -%}
+{%- if dlt < 0 -%}
+{%- set A.nd = A.nd + 1 -%}{%- set A.td = A.td + a -%}
+{%- if nar.startswith('UPI') or (nar and nar.split()[0].count('/') >= 2 and '@' in nar) -%}{%- set A.upi = A.upi + a -%}{%- set A.nupi = A.nupi + 1 -%}{%- endif -%}
+{%- if nar.startswith('ATM') -%}{%- set A.atm = A.atm + a -%}{%- set A.natm = A.natm + 1 -%}{%- endif -%}
+{%- if 'SMS' in nar[:12] and a < 100000 -%}{%- set A.sms = A.sms + a -%}{%- endif -%}
+{%- if nar.startswith('CHQ PAID') -%}{%- set A.chq = A.chq + a -%}{%- endif -%}
+{%- if mon == m1 -%}{%- set A.f1 = A.f1 + a -%}{%- endif -%}
+{%- if mon == ml -%}{%- set A.fl = A.fl + a -%}{%- endif -%}
+{%- for x in dthr -%}{%- if a >= x * 100 -%}{%- set CD.d = dict(CD.d, **{('k' ~ x): CD.d['k' ~ x] + 1}) -%}{%- endif -%}{%- endfor -%}
+{%- if a > A.bd -%}{%- set A.bd = a -%}{%- set A.bdd = t.d -%}{%- set A.bdtie = false -%}{%- elif a == A.bd and t.d != A.bdd -%}{%- set A.bdtie = true -%}{%- endif -%}
+{%- elif dlt > 0 -%}
+{%- set A.nc = A.nc + 1 -%}{%- set A.tc = A.tc + a -%}
+{%- if mon == m2 and m2 <= ml -%}{%- set A.c2 = A.c2 + a -%}{%- endif -%}
+{%- if nar.startswith('INT.PD') or nar.startswith('INT PD') -%}{%- set A.intr = A.intr + a -%}{%- endif -%}
+{%- if nar.startswith('NEFT CR') -%}{%- set A.neft = A.neft + a -%}{%- endif -%}
+{%- if a > A.bc -%}{%- set A.bc = a -%}{%- set A.bcd = t.d -%}{%- set A.bctie = false -%}{%- elif a == A.bc and t.d != A.bcd -%}{%- set A.bctie = true -%}{%- endif -%}
+{%- endif -%}
+{%- for x in tthr -%}{%- if a >= x * 100 -%}{%- set CD.t = dict(CD.t, **{('k' ~ x): CD.t['k' ~ x] + 1}) -%}{%- endif -%}{%- endfor -%}
+{%- if A.low < 0 or bal.v < A.low -%}{%- set A.low = bal.v -%}{%- set A.lowd = t.d -%}{%- set A.lowtie = false -%}{%- elif bal.v == A.low and t.d != A.lowd -%}{%- set A.lowtie = true -%}{%- endif -%}
+{%- if bal.v > A.high -%}{%- set A.high = bal.v -%}{%- endif -%}
+{%- set A.prev = bal.v -%}
+{%- endfor -%}
+{%- set ok = namespace(v=true) -%}
+{%- if 'Total Debit' in doc or 'Debits' in doc -%}
+{%- set ok.v = false -%}
+{%- for tk in doc.split()[-400:] -%}{%- if ig_money(tk) and (ig_money(tk)|int) in [A.td, A.tc] -%}{%- set ok.v = true -%}{%- endif -%}{%- endfor -%}
+{%- endif -%}
+{%- if true -%}
+{{- '\n\nReference calculations from the transaction rows above (verify each against the document; the document wins on any disagreement):' }}
+{%- for x in dthr %}{{ '\n- Number of debits of ' ~ ('{:,}'.format(x)) ~ ' or more: ' ~ CD.d['k' ~ x] }}{% endfor -%}
+{%- for x in tthr %}{{ '\n- Number of transactions (debit or credit) of ' ~ ('{:,}'.format(x)) ~ ' or more: ' ~ CD.t['k' ~ x] }}{% endfor -%}
+{{- '\n- Sum of all UPI debits (narration starting UPI/) in the period: ' ~ ig_rs(A.upi) ~ ' (' ~ A.nupi ~ ' UPI debits)' }}
+{{- '\n- Sum of all debits that are not UPI payments: ' ~ ig_rs(A.td - A.upi) }}
+{{- '\n- Sum of all ATM withdrawals in the period: ' ~ ig_rs(A.atm) ~ ' (' ~ A.natm ~ ' ATM withdrawals)' }}
+{{- '\n- Sum of SMS alert charges debited in the period: ' ~ ig_rs(A.sms) }}
+{{- '\n- Sum of debits dated in the first calendar month of the statement period (' ~ m1 ~ '): ' ~ ig_rs(A.f1) }}
+{{- '\n- Sum of credits dated in the second calendar month of the period (' ~ m2 ~ '): ' ~ (ig_rs(A.c2) if m2 <= ml else '0 (period has only one month)') }}
+{{- '\n- Sum of debits dated in the last calendar month of the statement period (' ~ ml ~ '): ' ~ ig_rs(A.fl) }}
+{%- if not A.lowtie %}{{ '\n- Date of the transaction after which the balance was lowest: ' ~ A.lowd }}{% endif -%}
+{{- '\n- Single largest debit: ' ~ ig_rs(A.bd) ~ ((', dated ' ~ A.bdd) if not A.bdtie else ' (occurs on more than one date)') }}
+{%- if A.bc > 0 %}{{ '\n- Single largest credit: ' ~ ig_rs(A.bc) ~ ((', dated ' ~ A.bcd) if not A.bctie else ' (occurs on more than one date)') }}{% endif -%}
+{%- if A.intr %}{{ '\n- Total interest credited: ' ~ ig_rs(A.intr) }}{% endif -%}
+{%- if A.neft %}{{ '\n- Sum of all NEFT credits: ' ~ ig_rs(A.neft) }}{% endif -%}
+{%- if A.chq %}{{ '\n- Sum of cheque payments (CHQ PAID): ' ~ ig_rs(A.chq) }}{% endif -%}
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro ig_invoice(doc, sch) -%}
+{%- set words = doc.split() -%}
+{%- set R = namespace(stop=false, n=0, lines=[], modern=('Subtotal (taxable)' in doc or 'Unit price' in doc)) -%}
+{%- set RATES = ['0%', '0.25%', '3%', '5%', '12%', '18%', '28%', '40%'] -%}
+{%- for x in words -%}
+{%- set i = loop.index0 -%}
+{%- if not R.stop and i >= 1 -%}
+{%- if x in ['Chargeable', 'Subtotal', 'Sub-total', 'SUBTOTAL'] or (x == 'Taxable' and words[i - 1] in ['Total', 'TOTAL', 'Sub']) or (x == 'Value' and words[i - 1] == 'Invoice') or (x == 'Value' and words[i - 1] == 'Taxable' and i + 1 < words|length and ig_money(words[i + 1]) and R.lines) -%}
+{%- set R.stop = true -%}
+{%- elif x in RATES and i + 1 < words|length -%}
+{%- set g = x[:-1]|float -%}
+{%- set av = ig_money(words[i - 1]) -%}
+{%- set bv = ig_money(words[i + 1]) -%}
+{%- if av and bv -%}
+{%- set a = av|int -%}{%- set b = bv|int -%}
+{%- if not R.modern and (a * g / 100 - b)|abs <= [100, a * 0.002]|max -%}
+{%- set R.lines = R.lines + [{'tx': a, 'tax': b, 'g': g, 'i': i}] -%}
+{%- elif R.modern -%}
+{%- set R.lines = R.lines + [{'tx': b, 'tax': ((b * g / 100) + 0.5)|int, 'g': g, 'i': i}] -%}
+{%- endif -%}
+{%- endif -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set L = R.lines -%}
+{%- if L|length >= 2 -%}
+{%- set top = L|map(attribute='g')|max -%}
+{%- set lthr = ig_thrs(sch, 'taxable value of ', [10000]).split(',')|map('int')|list -%}
+{%- set Q = namespace(low5=0, low5tx=0, toptx=0, t18=0, t12=0, t28=0, t5=0, tax=0, mn=-1, mx=0, mxtie=false, mntie=false, disc=0, discok=true) -%}
+{%- for l in L -%}
+{%- set Q.tax = Q.tax + l.tax -%}
+{%- if l.g <= 5 -%}{%- set Q.low5 = Q.low5 + 1 -%}{%- set Q.low5tx = Q.low5tx + l.tx -%}{%- endif -%}
+{%- if l.g == top -%}{%- set Q.toptx = Q.toptx + l.tx -%}{%- endif -%}
+{%- if l.g == 18 -%}{%- set Q.t18 = Q.t18 + l.tax -%}{%- elif l.g == 12 -%}{%- set Q.t12 = Q.t12 + l.tax -%}{%- elif l.g == 28 -%}{%- set Q.t28 = Q.t28 + l.tax -%}{%- elif l.g == 5 -%}{%- set Q.t5 = Q.t5 + l.tax -%}{%- endif -%}
+{%- if Q.mn < 0 or l.tx < Q.mn -%}{%- set Q.mn = l.tx -%}{%- endif -%}
+{%- if l.tx > Q.mx -%}{%- set Q.mx = l.tx -%}{%- endif -%}
+{#- discount: look back for qty / rate / disc% before the taxable value -#}
+{%- if not R.modern and 'Disc' in doc -%}
+{%- set j = l.i -%}
+{%- set dv = ig_num(words[j - 2]) if j >= 2 else '' -%}
+{%- set rv = ig_num(words[j - 3]) if j >= 3 else '' -%}
+{%- set dd = namespace(v=-1) -%}
+{%- if dv and rv and (dv|float) < 100 -%}
+{%- for qi in [j - 5, j - 4, j - 6] -%}
+{%- if dd.v < 0 and qi >= 0 -%}
+{%- set qv = ig_num(words[qi]) -%}
+{%- if qv -%}
+{%- set gross = ((qv|float) * (rv|float) * 100 + 0.5)|int -%}
+{%- if ((gross * (1 - (dv|float) / 100)) - l.tx)|abs <= 2 -%}{%- set dd.v = gross - l.tx -%}{%- endif -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if dd.v < 0 and (dv|float) < 50 -%}
+{%- set dd.v = ((l.tx * (dv|float) / (100 - (dv|float))) + 0.5)|int -%}
+{%- endif -%}
+{%- endif -%}
+{%- if dd.v < 0 -%}{%- set Q.discok = false -%}{%- else -%}{%- set Q.disc = Q.disc + dd.v -%}{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{{- '\n\nReference calculations from the invoice line rows above (verify each against the document; the document wins on any disagreement):' }}
+{{- '\n- Number of billed line items: ' ~ L|length }}
+{{- '\n- Number of lines with a GST rate of 5% or less: ' ~ Q.low5 }}
+{{- '\n- Sum of the taxable values of lines with a GST rate of 5% or less: ' ~ ig_rs(Q.low5tx) }}
+{{- '\n- Highest GST rate on the invoice: ' ~ (top|int) ~ '%; sum of the taxable values of the lines at that rate: ' ~ ig_rs(Q.toptx) }}
+{%- for x in lthr %}{{ '\n- Number of lines with a taxable value of ' ~ ('{:,}'.format(x)) ~ ' or more: ' ~ (L|selectattr('tx', 'ge', x * 100)|list|length) }}{% endfor -%}
+{{- '\n- Total GST on lines taxed at 18%: ' ~ ig_rs(Q.t18) ~ '; at 12%: ' ~ ig_rs(Q.t12) ~ '; at 28%: ' ~ ig_rs(Q.t28) ~ '; at 5%: ' ~ ig_rs(Q.t5) }}
+{{- '\n- Sum of line GST amounts: ' ~ ig_rs(Q.tax) }}
+{{- '\n- Taxable value of the smallest line: ' ~ ig_rs(Q.mn) ~ '; of the largest line: ' ~ ig_rs(Q.mx) }}
+{%- if not R.modern and 'Disc' in doc and Q.discok %}{{ '\n- Total discount given across all lines (quantity x rate minus taxable value): ' ~ ig_rs(Q.disc) }}{% endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro ig_amt(w, j) -%}
+{#- w[j] is a number token after Rs./INR; returns paise or '' -#}
+{%- if j < w|length -%}
+{%- set t = w[j].rstrip('.,;:)/-').lstrip('(') -%}
+{%- set c = t.replace(',', '') -%}
+{%- if c and c.replace('.', '', 1).isdigit() and c.replace('.', '', 1).isascii() and c|length <= 14 -%}
+{%- set mult = namespace(v=1) -%}
+{%- if j + 1 < w|length -%}
+{%- set nx = w[j + 1].rstrip('.,;:)').lower() -%}
+{%- if nx in ['lakh', 'lakhs', 'lac', 'lacs', 'l'] -%}{%- set mult.v = 100000 -%}{%- elif nx in ['crore', 'crores', 'cr'] -%}{%- set mult.v = 10000000 -%}{%- endif -%}
+{%- endif -%}
+{{- ((c|float) * mult.v * 100 + 0.5)|int -}}
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+{%- macro ig_lastprice(seg) -%}
+{%- set w = seg.replace('₹', ' Rs. ').replace('Rs.', ' Rs. ').split() -%}
+{%- set o = namespace(v='') -%}
+{%- for t in w -%}
+{%- if t in ['Rs.', 'Rs', 'INR'] -%}{%- set a = ig_amt(w, loop.index0 + 1) -%}{%- if a -%}{%- set o.v = a -%}{%- endif -%}{%- endif -%}
+{%- endfor -%}
+{{- o.v -}}
+{%- endmacro -%}
+{%- macro ig_lastqty(seg, unit) -%}
+{%- set w = seg.replace('|', ' ').split() -%}
+{%- set o = namespace(v='') -%}
+{%- for t in w -%}
+{%- set i = loop.index0 -%}
+{%- set c = t.replace(',', '') -%}
+{%- if c.replace('.', '', 1).isdigit() and c.replace('.', '', 1).isascii() and c|length <= 9 and (i == 0 or w[i - 1] not in ['Rs.', 'Rs', 'INR', 'per']) -%}
+{%- if i + 1 < w|length and w[i + 1].rstrip('.,;:)').lower() == unit.lower() -%}{%- set o.v = c -%}
+{%- elif i >= 1 and w[i - 1].lower() in ['qty', 'quantity'] -%}{%- set o.v = c -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{{- o.v -}}
+{%- endmacro -%}
+
+{%- macro ig_email(doc, sch) -%}
+{%- set FW = namespace(sep='') -%}
+{%- for sp in ['---------- Forwarded message', '-----Original Message-----', '----- Original Message -----'] -%}{%- if not FW.sep and doc.count(sp) >= 2 -%}{%- set FW.sep = sp -%}{%- endif -%}{%- endfor -%}
+{%- set LNS = namespace(v=[]) -%}
+{%- if FW.sep -%}{%- for ch in doc.split(FW.sep)|reverse -%}{%- set LNS.v = LNS.v + ch.split('\n') -%}{%- endfor -%}
+{%- else -%}{%- set LNS.v = doc.split('\n') -%}{%- endif -%}
+{%- set LN = LNS.v -%}
+{%- set E = namespace(items=[]) -%}
+{#- 1) items + units from numbered "N. desc - Q Unit" lines -#}
+{%- for line in LN -%}
+{%- set s = line.strip() -%}
+{%- set h = s.split(' ', 1) -%}
+{%- if h|length == 2 and h[0].rstrip('.)').isdigit() and h[0][-1] in '.)' and ' - ' in h[1] -%}
+{%- set parts = h[1].split(' - ') -%}
+{%- set J = namespace(j=0) -%}
+{%- for pt in parts[1:] -%}{%- if J.j == 0 and (pt[:1].isdigit() or pt.startswith('Rs') or pt.startswith('₹')) -%}{%- set J.j = loop.index -%}{%- endif -%}{%- endfor -%}
+{%- set desc = (parts[:J.j]|join(' - ')).strip() if J.j else parts[0].strip() -%}
+{%- set rest = (parts[J.j] if J.j else parts[1]).split() -%}
+{%- if desc|length >= 4 and desc not in E.items|map(attribute='d')|list and rest|length >= 2 and rest[0].replace(',', '').replace('.', '', 1).isdigit() and not rest[1].startswith('Rs') -%}
+{%- set E.items = E.items + [{'d': desc, 'u': rest[1].rstrip('.,;:')}] -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if E.items|length >= 2 and E.items|length <= 25 -%}
+{%- set ST = namespace(q={}, p={}, qp={}, cx={}) -%}
+{#- 2) walk lines in order; latest mention wins -#}
+{%- for line in LN -%}
+{%- if not line.lstrip().startswith('>') -%}
+{%- set F = namespace(hits=[]) -%}
+{%- for it in E.items -%}
+{%- set pos = line.find(it.d) -%}
+{%- if pos >= 0 -%}{%- set F.hits = F.hits + [{'p': pos, 'e': pos + it.d|length, 'k': loop.index0}] -%}{%- endif -%}
+{%- endfor -%}
+{%- if F.hits -%}
+{%- set H = F.hits|sort(attribute='p') -%}
+{%- for hh in H -%}
+{%- set lo = 0 if loop.first else H[loop.index0 - 1].e -%}
+{%- set hi = line|length if loop.last else H[loop.index0 + 1].p -%}
+{%- set seg = line[lo:hh.p] ~ ' ' ~ line[hh.e:hi] -%}
+{%- set key = 'i' ~ hh.k -%}
+{%- set it = E.items[hh.k] -%}
+{%- set low = seg.lower() -%}
+{%- if 'cancel' in low and 'not cancel' not in low -%}{%- set ST.cx = dict(ST.cx, **{key: true}) -%}{%- endif -%}
+{%- set pr = ig_lastprice(seg) -%}
+{%- if pr -%}
+{%- set ST.p = dict(ST.p, **{key: pr|int}) -%}
+{%- if key not in ST.qp -%}{%- set ST.qp = dict(ST.qp, **{key: pr|int}) -%}{%- endif -%}
+{%- endif -%}
+{%- set qq = ig_lastqty(line[hh.e:hi], it.u) -%}
+{%- if qq -%}{%- set ST.q = dict(ST.q, **{key: qq|float}) -%}{%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set V = namespace(ok=true, val=0, sav=0, units=0, ncx=0, rows=[]) -%}
+{%- for it in E.items -%}
+{%- set key = 'i' ~ loop.index0 -%}
+{%- if ST.cx.get(key) -%}{%- set V.ncx = V.ncx + 1 -%}
+{%- elif key in ST.q and key in ST.p -%}
+{%- set V.val = V.val + ST.q[key] * ST.p[key] -%}
+{%- set V.sav = V.sav + (ST.qp[key] - ST.p[key]) * ST.q[key] -%}
+{%- set V.units = V.units + ST.q[key] -%}
+{%- else -%}{%- set V.ok = false -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if V.ok -%}
+{{- '\n\nReference calculations from the thread above (latest agreed quantity and unit price per item; verify each against the thread, the thread wins on any disagreement):' }}
+{{- '\n- Value of the final order in INR (sum of final quantity x final unit price over items not cancelled): ' ~ ig_rs(((V.val) + 0.5)|int) }}
+{{- '\n- Total saving from renegotiated unit prices ((quoted price - final price) x final quantity, summed): ' ~ ig_rs(((V.sav) + 0.5)|int) }}
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro ig_hints(content) -%}
+{%- if content is string and content.startswith('Context:') and '\n\nQuestion: ' in content and content|length < 120000 -%}
+{%- set doc = content[9:].split('\n\nQuestion: ')[0] -%}
+{%- set sch = content.split('\n\nQuestion: ', 1)[1] -%}
+{%- set head = doc[:1500] -%}
+{%- if ('Balance' in doc or 'BALANCE' in doc) and ('Statement' in head or 'STATEMENT' in head or 'Account' in head or 'ACCOUNT' in head) and 'GSTIN' not in head -%}
+{{- ig_statement(doc, sch) -}}
+{%- elif ('GST' in doc) and ('Invoice' in head or 'INVOICE' in head) -%}
+{{- ig_invoice(doc, sch) -}}
+{%- elif doc.startswith('From:') and 'Subject:' in head -%}
+{{- ig_email(doc, sch) -}}
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
